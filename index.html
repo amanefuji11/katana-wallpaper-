@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Katana Ink</title>
+<!-- local font: only the glyphs this wallpaper uses (works offline) -->
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+  :root { --ink: rgb(18, 8, 8); --ink-rgb: 18, 8, 8; --accent: #fff; --ws: 1; --cs: 1; }
+  html, body { margin: 0; height: 100%; background: #d71f10; overflow: hidden; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui { position: fixed; color: var(--ink); user-select: none; pointer-events: none;
+        font-family: 'Shippori Local', 'Yu Mincho', 'YuMincho', 'MS Mincho', serif; font-weight: 800; }
+  .hidden { display: none !important; }
+
+  /* ---------- layout: everything lives in the empty red area (right by default) ---------- */
+  .side-r .pos { right: 5vw; }  .side-l .pos { left: 5vw; }
+  .side-r .pos2 { right: calc(5vw + 18vh * var(--ws)); }  .side-l .pos2 { left: calc(5vw + 18vh * var(--ws)); }
+  body.nov .pos2 { right: 5vw; } body.nov.side-l .pos2 { left: 5vw; right: auto; }
+
+  /* vertical Japanese date */
+  #vdate { top: 11vh; writing-mode: vertical-rl; font-weight: 800; font-size: calc(3.6vh * var(--ws)); letter-spacing: .32em; line-height: 1.5; }
+  #vdate .yr { font-weight: 500; font-size: .62em; opacity: .7; letter-spacing: .25em; }
+  /* hanko-style seal with the weekday */
+  #seal { top: calc(11vh + 40vh * var(--ws)); width: calc(6.4vh * var(--ws)); height: calc(6.4vh * var(--ws));
+          border: calc(.42vh * var(--ws)) solid var(--ink); border-radius: calc(.6vh * var(--ws)); display: grid; place-items: center;
+          font-weight: 800; font-size: calc(4.1vh * var(--ws)); line-height: 1; transform: rotate(-4deg); }
+
+  /* without the vertical date the seal moves under the progress block */
+  body.nov #seal { top: calc(12vh + 30vh * var(--cs) + 25vh * var(--ws)); }
+  /* clock */
+  #clock { top: 12vh; text-align: right; }
+  .side-l #clock { text-align: left; }
+  #time { font-weight: 800; font-size: calc(12vh * var(--cs)); line-height: .9; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #time .sec { font-size: .26em; font-weight: 700; color: var(--accent); margin-left: .25em; vertical-align: top; position: relative; top: .25em; }
+  #time .ampm { font-size: .18em; margin-left: .4em; opacity: .7; }
+  #edate { margin-top: calc(1.6vh * var(--cs)); font-weight: 800; font-size: calc(1.8vh * var(--cs)); letter-spacing: .32em; opacity: .85; white-space: nowrap; }
+  #stroke { margin-top: calc(2vh * var(--cs)); height: calc(.5vh * var(--cs)); width: calc(26vh * var(--cs)); background: var(--ink);
+            border-radius: 50%; display: inline-block; opacity: .85; }
+
+  /* progress */
+  #prog { top: calc(12vh + 30vh * var(--cs)); width: calc(30vh * var(--ws)); }
+  .row { display: grid; grid-template-columns: calc(3.6vh * var(--ws)) 1fr calc(5vh * var(--ws)); align-items: center; gap: calc(1.4vh * var(--ws));
+         margin: calc(1.5vh * var(--ws)) 0; font-size: calc(2vh * var(--ws)); font-weight: 700; }
+  .row b { text-align: right; font-weight: 700; font-size: 1.05em; letter-spacing: .05em; }
+  .track { height: calc(.36vh * var(--ws)); background: rgba(var(--ink-rgb), .2); position: relative; border-radius: 9px; }
+  .track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); border-radius: 9px; }
+  .track i::after { content: ''; position: absolute; right: -.4vh; top: 50%; width: .9vh; height: .9vh; margin-top: -.45vh; border-radius: 50%; background: var(--accent); }
+</style>
+</head>
+<body class="side-r">
+<canvas id="gl"></canvas>
+
+<div id="vdate" class="ui pos"></div>
+<div id="seal" class="ui pos"></div>
+<div id="clock" class="ui pos2">
+  <div id="time"></div>
+  <div id="edate"></div>
+  <div id="stroke"></div>
+</div>
+<div id="prog" class="ui pos2">
+  <div class="row"><span class="lb"></span><div class="track"><i id="p0"></i></div><b id="t0"></b></div>
+  <div class="row"><span class="lb"></span><div class="track"><i id="p1"></i></div><b id="t1"></b></div>
+  <div class="row"><span class="lb"></span><div class="track"><i id="p2"></i></div><b id="t2"></b></div>
+  <div class="row"><span class="lb"></span><div class="track"><i id="p3"></i></div><b id="t3"></b></div>
+</div>
+
+<script src="girl-data.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   1. SETTINGS (overridden by Wallpaper Engine properties, section 9)
+   ===================================================================== */
+const S = {
+  ink: [0.07, 0.03, 0.03], accent: [1, 1, 1], lang: 'en', side: 'r',
+  use24h: true, showSec: true,
+  tattoo: true, tatCol: [1.0, 0.72, 0.30],
+  glintEvery: 9,          // seconds between idle katana glints (0 = only on click)
+  slash: true,            // click on the background = katana cut
+  particles: 'ash', particleCount: 140,
+  grain: 0.35, vignette: 0.6, fps: 60,
+  /* background: 0 white paper + red moon, 1 bamboo, 2 night rain, 3–11 dark themes (see background() in the shader) */
+  bgMode: 0,
+  autoInk: true,          // pick a readable text colour for the chosen background
+  /* the character is a transparent PNG layer */
+  charScale: 1.0,         // height of the character relative to the screen
+  charX: 0.40,            // horizontal position of the character's centre (0..1)
+  shadow: 0.5,            // soft shadow the character casts on the background
+  rainSpeed: 1.0          // speed of the falling rain on the rain background
+};
+const $ = id => document.getElementById(id);
+const DBG = {};                                   // testing hooks: DBG.glint
+
+/* ---------- body-part rig in image UV (0..1, y down), tuned for this artwork ---------- */
+const RIG = {
+  neck: [0.505, 0.425],
+  headC: [0.600, 0.250], headR: [0.205, 0.245],
+  hair: [0.700, 0.455], hairR: [0.040, 0.085],      // loose strand hanging beside the face
+  bun: [0.520, 0.105], bunR: [0.085, 0.090],
+  k0: [0.255, 0.010], k1: [0.330, 0.365], k2: [0.470, 1.0],   // katana: handle top, tsuba, tip
+  back: [0.550, 0.590], backR: [0.150, 0.160],        // tattooed back
+  robe: [0.450, 0.860], robeR: [0.420, 0.320]
+};
+
+/* =====================================================================
+   2. WEBGL
+   ===================================================================== */
+const cv = $('gl');
+const gl = cv.getContext('webgl', { antialias: false, alpha: false, premultipliedAlpha: false });
+const v2 = a => `vec2(${a[0].toFixed(4)}, ${a[1].toFixed(4)})`;
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+
+const VS_QUAD = `attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const FS_MAIN = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uRes; uniform float uTime, uImgA, uHas;
+uniform float uGlint, uTat;
+uniform vec3 uTatCol;
+uniform vec4 uSlash;            // x, y (screen uv, y down), angle, start time
+uniform float uGrain, uVig;
+uniform float uBgMode, uCharX, uCharS, uShadow, uRainSpeed;
+
+const vec2 NECK = ${v2(RIG.neck)}; const vec2 HC = ${v2(RIG.headC)}; const vec2 HR = ${v2(RIG.headR)};
+const vec2 HAIR = ${v2(RIG.hair)}; const vec2 HAIRR = ${v2(RIG.hairR)};
+const vec2 BUN = ${v2(RIG.bun)}; const vec2 BUNR = ${v2(RIG.bunR)};
+const vec2 K0 = ${v2(RIG.k0)}; const vec2 K1 = ${v2(RIG.k1)}; const vec2 K2 = ${v2(RIG.k2)};
+const vec2 BACK = ${v2(RIG.back)}; const vec2 BACKR = ${v2(RIG.backR)};
+const vec2 ROBE = ${v2(RIG.robe)}; const vec2 ROBER = ${v2(RIG.robeR)};
+
+float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(hsh(i), hsh(i+vec2(1,0)), f.x), mix(hsh(i+vec2(0,1)), hsh(i+1.0), f.x), f.y); }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * vn(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
+
+/* ======================= BACKGROUND PACK (modes 5–13) ======================= */
+float circ(vec2 p, vec2 c, float r, float soft){ return smoothstep(r, r - soft, length(p - c)); }
+vec3 paperTex(vec2 p){
+  float n = fbm(p * 4.0);
+  float fib = vn(vec2(p.x * 90.0, p.y * 7.0)) * vn(vec2(p.x * 8.0, p.y * 85.0));
+  return mix(vec3(0.95, 0.92, 0.86), vec3(0.86, 0.82, 0.74), n * 0.8) - fib * 0.05;
+}
+// red moon on white washi paper, right behind her
+vec3 bgRedSun(vec2 s, float sa){
+  vec2 p = (s - 0.5) * vec2(sa, 1.0);
+  vec3 c = paperTex(p + 7.0);
+  float ang = atan(p.y + 0.08, p.x - 0.02);
+  float r = 0.33 + (fbm(vec2(ang * 3.0, uTime * 0.03)) - 0.5) * 0.018;   // brush-like, slowly breathing edge
+  vec2 mc = vec2((uCharX + 0.05 - 0.5) * sa, 0.33 - 0.5);              // the moon sits behind her head
+  float k = circ(p, mc, r * uCharS * 0.92, 0.006);
+  vec3 sun = vec3(0.78, 0.09, 0.07) * (0.86 + 0.14 * dot(c, vec3(0.33)));
+  return mix(c, sun, k);
+}
+// bamboo forest in fog, stalks sway gently
+vec3 bgBamboo(vec2 s, float sa){
+  vec3 c = mix(vec3(0.05, 0.11, 0.08), vec3(0.30, 0.42, 0.32), smoothstep(0.0, 0.8, s.y));
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L);
+    float dens = 7.0 + fl * 5.0;
+    float x = s.x * sa * dens / sa * 1.0;
+    x = s.x * dens;
+    float cell = floor(x), h = hsh(vec2(cell, fl * 9.0));
+    float sway = sin(uTime * (0.35 + h * 0.3) + h * 20.0) * 0.06 * (1.0 - s.y) * (0.5 + fl * 0.3);
+    float cx = cell + 0.25 + 0.5 * h + sway;
+    float w = (0.05 + 0.04 * hsh(vec2(cell, 7.0))) * (1.0 + fl * 0.4);
+    if (abs(x - cx) < w && h > 0.2) {
+      vec3 sc = mix(vec3(0.26, 0.38, 0.28), vec3(0.03, 0.07, 0.04), fl / 2.0);
+      sc *= 0.85 + 0.3 * smoothstep(w, -w, x - cx);                         // rounded shading
+      float node = fract(s.y * (3.0 + fl) + h);
+      if (node < 0.025) sc *= 0.6;
+      c = sc;
+    }
+  }
+  return c;
+}
+// dark night rain over a distant city glow
+vec3 bgRain(vec2 s, float sa){
+  vec3 c = mix(vec3(0.05, 0.06, 0.08), vec3(0.13, 0.14, 0.18), s.y);
+  c += vec3(0.9, 0.5, 0.25) * smoothstep(0.65, 1.0, s.y) * 0.18;
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L);
+    vec2 q = vec2(s.x * sa * (60.0 + fl * 40.0) + s.y * (8.0 + fl * 4.0), s.y * (2.0 + fl) - uTime * uRainSpeed * (1.4 + fl * 0.5));
+    float h = hsh(vec2(floor(q.x), fl));
+    float streak = step(fract(q.x), 0.08) * step(fract(q.y + h * 7.0), 0.18 + 0.1 * fl);
+    c += vec3(0.55, 0.6, 0.72) * streak * (0.10 + fl * 0.06);
+  }
+  return c;
+}
+
+/* ======================= DARK BACKGROUNDS (modes 3–11) ======================= */
+// shared: where the moon sits — right behind her head
+vec2 moonPos(float sa){ return vec2((uCharX + 0.05 - 0.5) * sa, 0.33 - 0.5); }
+
+// 3 — huge crimson moon in a black sky, thin clouds slide across it
+vec3 bgRedMoonNight(vec2 s, float sa){
+  vec2 p = (s - 0.5) * vec2(sa, 1.0);
+  vec3 c = mix(vec3(0.015, 0.012, 0.02), vec3(0.07, 0.03, 0.04), smoothstep(0.0, 1.0, s.y));
+  vec2 mc = moonPos(sa); float d = length(p - mc), R = 0.30 * uCharS * 0.92;
+  c += vec3(0.6, 0.05, 0.04) * exp(-max(d - R, 0.0) * 6.0) * 0.45;                    // red halo
+  float tex = fbm((p - mc) * 7.0);
+  c = mix(c, vec3(0.62, 0.06, 0.05) * (0.8 + 0.35 * tex), circ(p, mc, R, 0.004));
+  float cl = smoothstep(0.55, 0.8, fbm(vec2(p.x * 1.3 + uTime * 0.015, p.y * 5.0)));
+  return mix(c, vec3(0.03, 0.015, 0.02), cl * 0.85);
+}
+// 4 — black & crimson ink smoke
+vec3 bgDarkSmoke(vec2 s, float sa){
+  float tt = uTime * 0.04;
+  vec2 p = s * vec2(sa, 1.0) * 2.2;
+  float w = fbm(p + vec2(tt, -tt * 0.6));
+  float f = fbm(p * 1.4 + w * 2.2 + vec2(-tt * 0.8, tt));
+  vec3 c = mix(vec3(0.02, 0.015, 0.02), vec3(0.38, 0.03, 0.04), smoothstep(0.35, 0.9, f));
+  return c + vec3(0.12, 0.02, 0.03) * smoothstep(0.75, 0.95, f);
+}
+// 5 — bamboo at night, cold moonlight
+vec3 bgNightBamboo(vec2 s, float sa){
+  vec3 c = mix(vec3(0.01, 0.015, 0.03), vec3(0.07, 0.09, 0.13), smoothstep(0.0, 0.85, s.y));
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L), dens = 7.0 + fl * 5.0, x = s.x * dens;
+    float cell = floor(x), h = hsh(vec2(cell, fl * 9.0 + 3.0));
+    float sway = sin(uTime * (0.3 + h * 0.3) + h * 20.0) * 0.05 * (1.0 - s.y) * (0.5 + fl * 0.3);
+    float cx = cell + 0.25 + 0.5 * h + sway, w = (0.05 + 0.04 * hsh(vec2(cell, 7.0))) * (1.0 + fl * 0.4);
+    if (abs(x - cx) < w && h > 0.2) {
+      vec3 sc = mix(vec3(0.10, 0.13, 0.18), vec3(0.01, 0.015, 0.02), fl / 2.0);
+      sc += vec3(0.25, 0.3, 0.4) * smoothstep(w * 0.4, w, x - cx) * (0.3 - fl * 0.1);     // moonlit rim
+      if (fract(s.y * (3.0 + fl) + h) < 0.025) sc *= 0.5;
+      c = sc;
+    }
+  }
+  return c;
+}
+// 8 — torii gate in the fog under a low red moon
+vec3 bgTorii(vec2 s, float sa){
+  float x = s.x * sa, y = s.y;
+  vec3 c = mix(vec3(0.02, 0.015, 0.025), vec3(0.16, 0.05, 0.06), smoothstep(0.1, 0.85, y));
+  vec2 mp = vec2(0.17 * sa, 0.58);
+  c += vec3(0.7, 0.12, 0.08) * exp(-length(vec2(x, y) - mp) * 5.0) * 0.35;
+  c = mix(c, vec3(0.75, 0.10, 0.07), circ(vec2(x, y), mp, 0.11, 0.004));
+  float gx = 0.17 * sa, u = x - gx;                                          // torii centred on the moon
+  float tor = 0.0;
+  tor = max(tor, step(abs(abs(u) - 0.13), 0.012) * step(0.47, y) * step(y, 0.92));       // pillars
+  float curve = 0.40 - 0.02 * (u * u) / 0.04;                                              // kasagi: curved top beam
+  tor = max(tor, step(abs(u), 0.21) * step(curve, y) * step(y, curve + 0.03));
+  tor = max(tor, step(abs(u), 0.17) * step(0.475, y) * step(y, 0.495));                    // nuki
+  tor = max(tor, step(abs(u), 0.012) * step(0.43, y) * step(y, 0.475));                    // gakuzuka
+  c = mix(c, vec3(0.03, 0.01, 0.015), tor);
+  float mist = smoothstep(0.7, 1.0, y) * (0.6 + 0.4 * fbm(vec2(x * 2.0 + uTime * 0.02, y * 6.0)));
+  return mix(c, vec3(0.22, 0.10, 0.12), mist * 0.6);
+}
+// 10 — embers: dark smoke lit by fire from below
+vec3 bgEmbers(vec2 s, float sa){
+  vec2 p = s * vec2(sa, 1.0);
+  float heat = fbm(vec2(p.x * 2.5, p.y * 2.0 + uTime * 0.12));
+  float glow = smoothstep(0.35, 1.0, s.y) * (0.5 + 0.8 * heat);
+  vec3 c = mix(vec3(0.015, 0.01, 0.01), vec3(0.45, 0.10, 0.03), glow * glow);
+  return c + vec3(0.6, 0.25, 0.05) * smoothstep(0.85, 1.0, s.y) * heat * 0.4;
+}
+
+// 11 — sky lanterns: warm paper lanterns slowly drifting up into the night
+vec3 bgLanterns(vec2 s, float sa){
+  vec3 c = mix(vec3(0.015, 0.012, 0.03), vec3(0.10, 0.04, 0.05), smoothstep(0.1, 1.0, s.y));
+  vec2 p = s * vec2(sa, 1.0);
+  c += vec3(0.5, 0.2, 0.08) * smoothstep(0.6, 1.0, s.y) * 0.15;                 // warm haze near the ground
+  for (int i = 0; i < 26; i++) {
+    float fi = float(i), d = hsh(vec2(fi, 21.0));                            // depth 0 far .. 1 near
+    float sp = 0.006 + 0.012 * d;
+    vec2 ctr = vec2(hsh(vec2(fi, 22.0)) * sa + sin(uTime * (0.2 + 0.2 * d) + fi * 3.0) * 0.02,
+                    1.15 - fract(hsh(vec2(fi, 23.0)) + uTime * sp) * 1.4);
+    vec2 sz = vec2(0.010, 0.014) * (0.6 + 2.2 * d);
+    vec2 q = (p - ctr) / sz;
+    q.x /= 1.0 - 0.18 * q.y;                                                 // a little wider at the top
+    float body = smoothstep(1.0, 0.85, max(abs(q.x), abs(q.y) * 0.95));
+    float flick = 0.85 + 0.15 * sin(uTime * (3.0 + d * 4.0) + fi * 7.0);
+    vec3 lc = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.78, 0.45), smoothstep(1.0, -0.6, q.y)) * flick;
+    float a = 0.35 + 0.65 * d;
+    c = mix(c, lc, body * a);
+    c += vec3(1.0, 0.45, 0.15) * exp(-length(p - ctr) / (sz.y * 3.0)) * 0.10 * a * flick;   // glow
+  }
+  return c;
+}
+
+// the background behind the character (s = screen uv)
+vec3 background(vec2 s, float sa){
+  if (uBgMode > 10.5) return bgLanterns(s, sa);
+  if (uBgMode > 9.5)  return bgEmbers(s, sa);
+  if (uBgMode > 7.5)  return bgTorii(s, sa);
+  if (uBgMode > 4.5)  return bgNightBamboo(s, sa);
+  if (uBgMode > 3.5)  return bgDarkSmoke(s, sa);
+  if (uBgMode > 2.5)  return bgRedMoonNight(s, sa);
+  if (uBgMode > 1.5) return bgRain(s, sa);
+  if (uBgMode > 0.5) return bgBamboo(s, sa);
+  return bgRedSun(s, sa);
+}
+
+vec2 K(){ return vec2(uImgA, 1.0); }
+vec2 rotAbout(vec2 p, vec2 piv, float a){
+  vec2 d = (p - piv) * K(); float c = cos(a), s = sin(a);
+  return piv + vec2(c*d.x - s*d.y, s*d.x + c*d.y) / K();
+}
+float ell(vec2 p, vec2 c, vec2 r, float soft){ return smoothstep(1.0, 1.0 - soft, length((p - c) / r)); }
+// distance to a segment in aspect-correct units, t = position along it
+float segD(vec2 p, vec2 a, vec2 b, out float t){
+  vec2 pa = (p - a) * K(), ba = (b - a) * K();
+  t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+  return length(pa - ba * t);
+}
+float katana(vec2 p){
+  float t; float d = min(segD(p, K0, K1, t) - 0.012, segD(p, K1, K2, t) - 0.016);
+  return smoothstep(0.03, 0.0, d);
+}
+
+void main(){
+  float sa = uRes.x / uRes.y, t = uTime;
+  vec2 s = vec2(vUv.x, 1.0 - vUv.y);
+
+  // ---- katana cut: the screen splits along a line and slides back together ----
+  float cutGlow = 0.0;
+  float age = t - uSlash.w;
+  if (age > 0.0 && age < 1.4) {
+    vec2 dir = vec2(cos(uSlash.z), sin(uSlash.z)), n = vec2(-dir.y, dir.x);
+    vec2 d = (s - uSlash.xy) * vec2(sa, 1.0);
+    float along = dot(d, dir), across = dot(d, n);
+    float reach = 0.25 + 1.6 * smoothstep(0.0, 0.12, age);                 // the cut races across the screen
+    float taper = smoothstep(reach, reach * 0.6, abs(along));
+    float amt = 0.016 * smoothstep(0.03, 0.10, age) * exp(-age * 3.5) * taper;
+    s -= dir / vec2(sa, 1.0) * sign(across) * amt;
+    float px = abs(across) * uRes.y;
+    cutGlow = (exp(-px * px / 6.0) + 0.35 * exp(-px / 14.0)) * taper * exp(-age * 2.6);
+  }
+
+  // ---- background layer ----
+  vec3 bg = background(s, sa);
+
+  // ---- character layer: a static square PNG anchored to the bottom of the screen ----
+  vec2 q = vec2((s.x - uCharX) * sa / uCharS + 0.5, (s.y - (1.0 - uCharS)) / uCharS);
+  float kat = katana(q);
+
+  // premultiplied RGBA; outside the picture = transparent (below the bottom edge the robe continues)
+  float inside = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y);
+  vec4 ch = texture2D(uTex, vec2(q.x, min(q.y, 0.999))) * inside * uHas;
+
+  // soft shadow on the background, light comes from the upper right
+  float sh = 0.0;
+  for (int i = 0; i < 5; i++) {
+    vec2 o = vec2(-0.035, 0.02) + vec2(float(i) - 2.0, float(i) - 2.0) * vec2(0.006, -0.004);
+    vec2 qs = q + o;
+    sh += texture2D(uTex, vec2(qs.x, min(qs.y, 0.999))).a * step(0.0, qs.x) * step(qs.x, 1.0) * step(0.0, qs.y);
+  }
+  bg *= 1.0 - uShadow * 0.32 * sh / 5.0 * uHas;
+
+  vec3 col = bg * (1.0 - ch.a) + ch.rgb;
+  vec3 fg = ch.rgb / max(ch.a, 1e-3);                                     // un-premultiplied character colour
+
+  // ---- living tattoo: dark ink lines on light skin glow and flow ----
+  if (uTat > 0.001) {
+    float lum = dot(fg, vec3(0.299, 0.587, 0.114));
+    vec2 o = vec2(0.006);
+    float nb = (dot(texture2D(uTex, q + vec2(o.x, 0.0)).rgb, vec3(0.333)) + dot(texture2D(uTex, q - vec2(o.x, 0.0)).rgb, vec3(0.333)) +
+                dot(texture2D(uTex, q + vec2(0.0, o.y)).rgb, vec3(0.333)) + dot(texture2D(uTex, q - vec2(0.0, o.y)).rgb, vec3(0.333))) * 0.25;
+    float ink = smoothstep(0.42, 0.22, lum) * smoothstep(0.38, 0.6, nb) * ell(q, BACK, BACKR, 0.45) * (1.0 - kat) * smoothstep(0.9, 1.0, ch.a);
+    float flow = 0.5 + 0.5 * sin(q.y * 95.0 - t * 2.2 + sin(q.x * 70.0 + t * 0.7) * 1.6);
+    col += uTatCol * ink * uTat * (0.35 + 0.65 * flow) * 1.35;
+  }
+
+  // ---- katana glint running down the blade ----
+  if (uGlint > -0.5) {
+    float tb; float db = segD(q, K1, K2, tb);
+    float band = exp(-pow((tb - uGlint) * 16.0, 2.0));
+    float on = smoothstep(0.016, 0.004, db);
+    col += vec3(1.0, 0.97, 0.94) * band * on * 0.95 * ch.a;
+    col += vec3(1.0, 0.55, 0.45) * band * smoothstep(0.06, 0.0, db) * 0.12;   // soft bloom around it
+  }
+
+  // ---- the cut line itself ----
+  col = mix(col, mix(vec3(1.0, 0.75, 0.6), vec3(1.0), smoothstep(0.4, 1.0, cutGlow)), clamp(cutGlow, 0.0, 1.0) * 0.95);
+
+  // ---- vignette + grain ----
+  vec2 c = vUv - 0.5;
+  col *= 1.0 - uVig * 0.6 * smoothstep(0.35, 1.0, length(c * vec2(sa * 0.75, 1.0)));
+  col += (hsh(vUv * uRes + fract(t * 17.0) * 61.0) - 0.5) * 0.06 * uGrain;
+  gl_FragColor = vec4(max(col, 0.0), 1.0);
+}`;
+
+/* ---------- particles: ash (rises), petals (fall & flutter), embers (rise & glow) ---------- */
+const VS_P = `
+attribute vec4 aSeed;
+uniform float uTime, uMode; uniform vec2 uRes;
+varying float vA, vRot, vH;
+void main(){
+  float depth = aSeed.w;
+  float spd = 0.025 + 0.05 * depth;
+  float x = aSeed.x * 2.4 - 1.2, y;
+  if (uMode < 1.5 && uMode > 0.5) {                                      // petals fall
+    y = 1.2 - fract(aSeed.y + uTime * spd * 0.8) * 2.4;
+    x += uTime * spd * 0.6 + sin(uTime * (0.8 + aSeed.z) + aSeed.x * 20.0) * 0.06;
+  } else {                                                               // ash / embers rise
+    y = fract(aSeed.y + uTime * spd * (uMode > 1.5 ? 0.9 : 0.45)) * 2.4 - 1.2;
+    x += sin(uTime * (0.4 + aSeed.z * 0.6) + aSeed.y * 30.0) * 0.05 + uTime * 0.008 * (aSeed.z - 0.3);
+  }
+  x = mod(x + 1.2, 2.4) - 1.2;
+  gl_Position = vec4(x, y, 0.0, 1.0);
+  float size = uMode > 0.5 && uMode < 1.5 ? 6.0 + depth * 16.0 : (uMode > 1.5 ? 2.0 + depth * 4.0 : 2.0 + depth * depth * 7.0);
+  gl_PointSize = size * uRes.y / 1080.0;
+  vA = (0.35 + 0.65 * depth) * (0.6 + 0.4 * sin(uTime * (1.0 + aSeed.z * 3.0) + aSeed.x * 40.0));
+  vRot = uTime * (aSeed.z - 0.5) * 3.0 + aSeed.y * 6.28;
+  vH = aSeed.z;
+}`;
+const FS_P = `
+precision highp float;
+uniform float uMode;
+varying float vA, vRot, vH;
+void main(){
+  vec2 p = gl_PointCoord - 0.5;
+  float a;
+  vec3 c;
+  if (uMode > 0.5 && uMode < 1.5) {                                      // petal: rotated ellipse
+    float cs = cos(vRot), sn = sin(vRot);
+    p = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);
+    a = smoothstep(0.5, 0.38, length(p * vec2(1.0, 2.1)));
+    c = mix(vec3(1.0, 0.86, 0.88), vec3(1.0, 0.95, 0.95), vH);
+    a *= 0.85;
+  } else if (uMode > 1.5) {                                              // ember
+    a = smoothstep(0.5, 0.0, length(p));
+    c = mix(vec3(1.0, 0.55, 0.15), vec3(1.0, 0.9, 0.6), vH);
+  } else {                                                               // ash flake: irregular dark square
+    float cs = cos(vRot), sn = sin(vRot);
+    p = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);
+    a = step(abs(p.x), 0.32) * step(abs(p.y), 0.22 + 0.1 * vH);
+    c = mix(vec3(0.06, 0.03, 0.03), vec3(0.25, 0.2, 0.2), vH);
+    a *= 0.75;
+  }
+  a *= vA;
+  gl_FragColor = vec4(c * a, a);                                         // premultiplied alpha
+}`;
+
+const mainP = program(VS_QUAD, FS_MAIN);
+const partP = program(VS_P, FS_P);
+
+const quad = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const MAXP = 600, seeds = new Float32Array(MAXP * 4);
+for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
+const pBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+gl.bufferData(gl.ARRAY_BUFFER, seeds, gl.STATIC_DRAW);
+
+/* ---------- texture ---------- */
+const tex = gl.createTexture();
+let hasTex = 0, imgA = 1;
+function texParams() {
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+texParams();
+function makeTex(unit) {
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));
+  texParams(); gl.activeTexture(gl.TEXTURE0);
+  return t;
+}
+function upload(t, unit, im) {
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+  texParams(); gl.activeTexture(gl.TEXTURE0);
+}
+(function load() {
+  const im = new Image();
+  im.onload = () => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);              // clean edges when filtering
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    texParams();
+    imgA = im.width / im.height; hasTex = 1;
+  };
+  // Under file:// (real Wallpaper Engine, other wallpaper players, or just
+  // double-clicking this file) Chromium treats a file:// image as a
+  // different/opaque origin and refuses to upload it as a WebGL texture:
+  // texImage2D throws "...contains cross-origin data, and may not be
+  // loaded." inside this onload handler, so the character never appears.
+  // girl-data.js (loaded above) embeds girl.png as a data: URI, which has
+  // no origin at all and works the same under every host.
+  const embedded = window.KI_TEXTURES && window.KI_TEXTURES['girl.png'];
+  im.src = embedded || 'girl.png';
+})();
+
+/* =====================================================================
+   3. INPUT: the character is static; a click only draws the katana cut
+   ===================================================================== */
+function charX() { return S.side === 'l' ? 1 - S.charX : S.charX; }      // widgets on the left → character moves right
+let now = 0;
+const glint = { start: -10, next: 4 };
+let tat = 0;
+const slash = { x: 0.5, y: 0.5, a: 0, start: -10 };
+addEventListener('mousedown', e => {
+  if (!S.slash) return;
+  slash.x = e.clientX / innerWidth; slash.y = e.clientY / innerHeight; slash.start = now;
+  slash.a = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.5);   // a diagonal cut
+});
+
+/* =====================================================================
+   5. WIDGETS (DOM, refreshed once per second)
+   ===================================================================== */
+const KD = '〇一二三四五六七八九';
+const kan = n => n < 10 ? KD[n] : n < 20 ? '十' + (n % 10 ? KD[n % 10] : '') : KD[Math.floor(n / 10)] + '十' + (n % 10 ? KD[n % 10] : '');
+const kanYear = y => String(y).split('').map(d => KD[+d]).join('');
+const WD_JP = '日月火水木金土';
+const WD_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MON_EN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const LABELS = { jp: ['日', '週', '月', '年'], en: ['D', 'W', 'M', 'Y'] };
+const pad = n => String(n).padStart(2, '0');
+let lastSec = -1, lastDay = -1, lastLang = '';
+
+function updateWidgets() {
+  const d = new Date(), s = d.getSeconds();
+  if (s === lastSec) return; lastSec = s;
+  let h = d.getHours(), ampm = '';
+  if (!S.use24h) { ampm = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; }
+  $('time').innerHTML = `${pad(h)}:${pad(d.getMinutes())}` + (S.showSec ? `<span class="sec">${pad(s)}</span>` : '') + (ampm ? `<span class="ampm">${ampm}</span>` : '');
+
+  const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()), dayF = (d - mid) / 864e5;
+  const wd = (d.getDay() + 6) % 7, dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const y0 = new Date(d.getFullYear(), 0, 1), y1 = new Date(d.getFullYear() + 1, 0, 1);
+  const pct = [dayF, (wd + dayF) / 7, (d.getDate() - 1 + dayF) / dim, (d - y0) / (y1 - y0)];
+  pct.forEach((v, i) => { $('p' + i).style.width = (v * 100).toFixed(2) + '%'; $('t' + i).textContent = Math.floor(v * 100) + '%'; });
+
+  if (d.getDate() !== lastDay || S.lang !== lastLang) {
+    lastDay = d.getDate(); lastLang = S.lang;
+    $('vdate').innerHTML = `${kan(d.getMonth() + 1)}月${kan(d.getDate())}日<br>${WD_JP[d.getDay()]}曜日<br><span class="yr">${kanYear(d.getFullYear())}年</span>`;
+    $('seal').textContent = WD_JP[d.getDay()];
+    $('edate').textContent = `${WD_EN[d.getDay()]} · ${pad(d.getDate())} ${MON_EN[d.getMonth()]} ${d.getFullYear()}`;
+    document.querySelectorAll('.row .lb').forEach((el, i) => el.textContent = LABELS[S.lang][i]);
+    $('vdate').classList.toggle('hidden', S.lang !== 'jp' || hidden.vdate);
+    document.body.classList.toggle('nov', S.lang !== 'jp' || hidden.vdate);
+    $('seal').classList.toggle('hidden', hidden.seal);
+  }
+}
+const hidden = { vdate: false, seal: false };
+
+/* =====================================================================
+   6. RESIZE
+   ===================================================================== */
+function resize() {
+  const d = Math.min(window.devicePixelRatio || 1, 1.5);
+  cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d);
+}
+addEventListener('resize', resize); resize();
+
+/* =====================================================================
+   7. LOOP
+   ===================================================================== */
+const t0 = performance.now(); let last = t0, lastDraw = 0, rafId = 0;
+const MODES = { ash: 0, petals: 1, embers: 2 };
+
+function frame(ms) {
+  rafId = requestAnimationFrame(frame);
+  if (ms - lastDraw < 1000 / S.fps - 1) return;
+  lastDraw = ms;
+  const dt = Math.min(0.05, (ms - last) / 1000); last = ms; now = (ms - t0) / 1000;
+  const t = now;
+
+  // katana glint
+  if (S.glintEvery > 0 && t > glint.next) { glint.start = t; glint.next = t + S.glintEvery * (0.8 + Math.random() * 0.4); }
+  const gt = (t - glint.start) / 0.9, gpos = gt >= 0 && gt <= 1.2 ? gt * 1.25 - 0.1 : -1;
+
+  // tattoo: slow idle shimmer only
+  const tatTarget = S.tattoo ? 0.14 + 0.08 * Math.sin(t * 0.8) : 0;
+  tat += (tatTarget - tat) * Math.min(1, dt * 3);
+
+  updateWidgets();
+
+  // ---- main pass ----
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.disable(gl.BLEND);
+  gl.useProgram(mainP.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  const ap = gl.getAttribLocation(mainP.p, 'aPos');
+  gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  const u = mainP.u;
+  gl.uniform1i(u.uTex, 0);
+  gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform1f(u.uTime, t);
+  gl.uniform1f(u.uImgA, imgA); gl.uniform1f(u.uHas, hasTex);
+  gl.uniform1f(u.uGlint, DBG.glint !== undefined ? DBG.glint : gpos);
+  gl.uniform1f(u.uTat, tat); gl.uniform3fv(u.uTatCol, S.tatCol);
+  gl.uniform4f(u.uSlash, slash.x, slash.y, slash.a, DBG.slashAge !== undefined ? t - DBG.slashAge : slash.start);
+  gl.uniform1f(u.uGrain, S.grain); gl.uniform1f(u.uVig, S.vignette);
+  gl.uniform1f(u.uBgMode, S.bgMode); gl.uniform1f(u.uCharX, charX()); gl.uniform1f(u.uCharS, S.charScale);
+  gl.uniform1f(u.uShadow, S.shadow); gl.uniform1f(u.uRainSpeed, S.rainSpeed);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.disableVertexAttribArray(ap);
+
+  // ---- particles ----
+  if (S.particles !== 'none' && S.particleCount > 0) {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(partP.p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pBuf);
+    const as = gl.getAttribLocation(partP.p, 'aSeed');
+    gl.enableVertexAttribArray(as); gl.vertexAttribPointer(as, 4, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(partP.u.uTime, t); gl.uniform1f(partP.u.uMode, MODES[S.particles] || 0);
+    gl.uniform2f(partP.u.uRes, cv.width, cv.height);
+    gl.drawArrays(gl.POINTS, 0, Math.min(MAXP, S.particleCount | 0));
+    gl.disableVertexAttribArray(as);
+  }
+}
+rafId = requestAnimationFrame(frame);
+
+/* =====================================================================
+   8. HELPERS FOR PROPERTIES
+   ===================================================================== */
+const rgb = a => a.map(v => Math.round(v * 255));
+function applyColors() {
+  const k = rgb(S.ink), ac = rgb(S.accent);
+  document.documentElement.style.setProperty('--ink', `rgb(${k})`);
+  document.documentElement.style.setProperty('--ink-rgb', k.join(','));
+  document.documentElement.style.setProperty('--accent', `rgb(${ac})`);
+}
+const col3 = v => String(v).split(' ').map(Number).slice(0, 3);
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+
+/* readable text colour for each background: [ink, accent] */
+const INK_DARK = [0.07, 0.03, 0.03], INK_LIGHT = [0.94, 0.92, 0.90];
+const ACC_WHITE = [1, 1, 1], ACC_RED = [0.78, 0.09, 0.07], ACC_WARM = [1.0, 0.62, 0.50];
+const PRESET_INK = {
+  0: [INK_DARK, ACC_RED],                     // white paper + red moon
+  1: [INK_LIGHT, [0.75, 0.95, 0.70]],         // bamboo
+  2: [INK_LIGHT, [1.0, 0.65, 0.35]],          // night rain
+  3: [INK_LIGHT, [1.0, 0.35, 0.30]],          // red moon night
+  4: [INK_LIGHT, [1.0, 0.40, 0.38]],          // dark smoke
+  5: [INK_LIGHT, [0.70, 0.82, 1.00]],         // night bamboo
+  8: [INK_LIGHT, [1.0, 0.40, 0.32]],          // torii
+  10: [INK_LIGHT, [1.0, 0.62, 0.30]],         // embers
+  11: [INK_LIGHT, [1.0, 0.70, 0.40]]          // sky lanterns
+};
+const lum3 = c => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+function applyAutoInk() {
+  if (!S.autoInk) return;
+  const pair = PRESET_INK[S.bgMode] || PRESET_INK[0];
+  S.ink = pair[0].slice(); S.accent = pair[1].slice(); applyColors();
+}
+
+/* =====================================================================
+   9. WALLPAPER ENGINE PROPERTIES (keys = project.json)
+   ===================================================================== */
+window.wallpaperPropertyListener = {
+  applyUserProperties(p) {
+    if (p.autoink)     S.autoInk = p.autoink.value;
+    if (p.inkcolor && !S.autoInk)    { S.ink = col3(p.inkcolor.value); applyColors(); }
+    if (p.accentcolor && !S.autoInk) { S.accent = col3(p.accentcolor.value); applyColors(); }
+    if (p.lang)        { S.lang = p.lang.value; lastDay = -1; }
+    if (p.side)        { S.side = p.side.value; document.body.classList.toggle('side-l', S.side === 'l'); document.body.classList.toggle('side-r', S.side !== 'l'); }
+    if (p.showclock)   show('clock', p.showclock.value);
+    if (p.use24h)      { S.use24h = p.use24h.value; lastSec = -1; }
+    if (p.showseconds) { S.showSec = p.showseconds.value; lastSec = -1; }
+    if (p.showprogress) show('prog', p.showprogress.value);
+    if (p.showvdate)   { hidden.vdate = !p.showvdate.value; lastDay = -1; }
+    if (p.showseal)    { hidden.seal = !p.showseal.value; lastDay = -1; }
+    if (p.clocksize)   document.documentElement.style.setProperty('--cs', p.clocksize.value / 100);
+    if (p.widgetsize)  document.documentElement.style.setProperty('--ws', p.widgetsize.value / 100);
+    if (p.tattoo)      S.tattoo = p.tattoo.value;
+    if (p.tattoocolor) S.tatCol = col3(p.tattoocolor.value);
+    if (p.glint)       S.glintEvery = p.glint.value;
+    if (p.slash)       S.slash = p.slash.value;
+    if (p.particles)   S.particles = p.particles.value;
+    if (p.particlecount) S.particleCount = p.particlecount.value;
+    if (p.grain)       S.grain = p.grain.value / 100;
+    if (p.vignette)    S.vignette = p.vignette.value / 100;
+    if (p.fps)         S.fps = Number(p.fps.value) || 60;
+    if (p.autoink)     S.autoInk = p.autoink.value;
+    if (p.bgmode)      S.bgMode = Number(p.bgmode.value) || 0;
+    if (p.charsize)    S.charScale = p.charsize.value / 100;
+    if (p.charx)       S.charX = p.charx.value / 100;
+    if (p.shadow)      S.shadow = p.shadow.value / 100;
+    if (p.rainspeed)   S.rainSpeed = p.rainspeed.value / 100;
+    if (p.bgmode || p.autoink) applyAutoInk();
+  },
+  setPaused(paused) {
+    if (paused) { cancelAnimationFrame(rafId); rafId = 0; }
+    else if (!rafId) { last = performance.now(); rafId = requestAnimationFrame(frame); }
+  }
+};
+applyAutoInk();
+</script>
+<script src="settings-panel.js"></script>
+</body>
+</html>

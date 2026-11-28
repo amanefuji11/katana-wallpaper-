@@ -1,0 +1,330 @@
+{
+	"contentrating": "Everyone",
+	"description": "Katana girl with a Japanese clock, date and progress. 9 animated backgrounds: white paper with a red moon, bamboo, night rain and dark themes.",
+	"file": "index.html",
+	"general": {
+		"properties": {
+			"accentcolor": {
+				"index": 7,
+				"order": 107,
+				"text": "Accent (seconds, dots)",
+				"type": "color",
+				"value": "1 1 1"
+			},
+			"autoink": {
+				"index": 2,
+				"order": 102,
+				"text": "Auto text color for background (turn off to set your own)",
+				"type": "bool",
+				"value": true
+			},
+			"bgmode": {
+				"index": 0,
+				"options": [
+					{
+						"label": "White paper, red moon",
+						"value": "0"
+					},
+					{
+						"label": "Bamboo forest",
+						"value": "1"
+					},
+					{
+						"label": "Dark night with rain",
+						"value": "2"
+					},
+					{
+						"label": "Dark: red moon at night",
+						"value": "3"
+					},
+					{
+						"label": "Dark: black & red smoke",
+						"value": "4"
+					},
+					{
+						"label": "Dark: night bamboo",
+						"value": "5"
+					},
+					{
+						"label": "Dark: torii in the mist",
+						"value": "8"
+					},
+					{
+						"label": "Dark: embers and heat",
+						"value": "10"
+					},
+					{
+						"label": "Dark: sky lanterns",
+						"value": "11"
+					}
+				],
+				"order": 100,
+				"text": "Background",
+				"type": "combo",
+				"value": "0"
+			},
+			"charsize": {
+				"index": 3,
+				"max": 130,
+				"min": 60,
+				"order": 103,
+				"step": 5,
+				"text": "Character size, %",
+				"type": "slider",
+				"value": 100
+			},
+			"charx": {
+				"index": 4,
+				"max": 60,
+				"min": 20,
+				"order": 104,
+				"step": 1,
+				"text": "Character horizontal position, %",
+				"type": "slider",
+				"value": 40
+			},
+			"clocksize": {
+				"index": 13,
+				"max": 200,
+				"min": 50,
+				"order": 113,
+				"step": 5,
+				"text": "Clock size, %",
+				"type": "slider",
+				"value": 100
+			},
+			"fps": {
+				"index": 26,
+				"options": [
+					{
+						"label": "30",
+						"value": "30"
+					},
+					{
+						"label": "60",
+						"value": "60"
+					}
+				],
+				"order": 126,
+				"text": "FPS",
+				"type": "combo",
+				"value": "60"
+			},
+			"glint": {
+				"index": 20,
+				"max": 60,
+				"min": 0,
+				"order": 120,
+				"step": 1,
+				"text": "Katana glint every N seconds (0 = click only)",
+				"type": "slider",
+				"value": 9
+			},
+			"grain": {
+				"index": 24,
+				"max": 100,
+				"min": 0,
+				"order": 124,
+				"step": 1,
+				"text": "Grain, %",
+				"type": "slider",
+				"value": 35
+			},
+			"inkcolor": {
+				"index": 6,
+				"order": 106,
+				"text": "Text color (ink)",
+				"type": "color",
+				"value": "0.07 0.03 0.03"
+			},
+			"lang": {
+				"index": 8,
+				"options": [
+					{
+						"label": "日本語 (vertical)",
+						"value": "jp"
+					},
+					{
+						"label": "English",
+						"value": "en"
+					}
+				],
+				"order": 108,
+				"text": "Date language",
+				"type": "combo",
+				"value": "en"
+			},
+			"particlecount": {
+				"index": 23,
+				"max": 600,
+				"min": 0,
+				"order": 123,
+				"step": 10,
+				"text": "Particle count",
+				"type": "slider",
+				"value": 140
+			},
+			"particles": {
+				"index": 22,
+				"options": [
+					{
+						"label": "Ash",
+						"value": "ash"
+					},
+					{
+						"label": "Sakura petals",
+						"value": "petals"
+					},
+					{
+						"label": "Embers",
+						"value": "embers"
+					},
+					{
+						"label": "None",
+						"value": "none"
+					}
+				],
+				"order": 122,
+				"text": "Particles",
+				"type": "combo",
+				"value": "ash"
+			},
+			"rainspeed": {
+				"index": 1,
+				"max": 300,
+				"min": 10,
+				"order": 101,
+				"step": 10,
+				"text": "Rain speed, %",
+				"type": "slider",
+				"value": 100
+			},
+			"schemecolor": {
+				"order": 0,
+				"text": "ui_browse_properties_scheme_color",
+				"type": "color",
+				"value": "0 0 0"
+			},
+			"shadow": {
+				"index": 5,
+				"max": 100,
+				"min": 0,
+				"order": 105,
+				"step": 5,
+				"text": "Character shadow, %",
+				"type": "slider",
+				"value": 50
+			},
+			"showclock": {
+				"index": 10,
+				"order": 110,
+				"text": "Clock",
+				"type": "bool",
+				"value": true
+			},
+			"showprogress": {
+				"index": 16,
+				"order": 116,
+				"text": "Day / week / month / year progress",
+				"type": "bool",
+				"value": true
+			},
+			"showseal": {
+				"index": 15,
+				"order": 115,
+				"text": "Weekday seal stamp",
+				"type": "bool",
+				"value": true
+			},
+			"showseconds": {
+				"index": 12,
+				"order": 112,
+				"text": "Seconds",
+				"type": "bool",
+				"value": true
+			},
+			"showvdate": {
+				"index": 14,
+				"order": 114,
+				"text": "Vertical date (日本語)",
+				"type": "bool",
+				"value": true
+			},
+			"side": {
+				"index": 9,
+				"options": [
+					{
+						"label": "Right",
+						"value": "r"
+					},
+					{
+						"label": "Left",
+						"value": "l"
+					}
+				],
+				"order": 109,
+				"text": "Widget side",
+				"type": "combo",
+				"value": "r"
+			},
+			"slash": {
+				"index": 21,
+				"order": 121,
+				"text": "Katana slash on background click",
+				"type": "bool",
+				"value": true
+			},
+			"tattoo": {
+				"index": 18,
+				"order": 118,
+				"text": "Living tattoo",
+				"type": "bool",
+				"value": true
+			},
+			"tattoocolor": {
+				"index": 19,
+				"order": 119,
+				"text": "Tattoo glow color",
+				"type": "color",
+				"value": "1 0.72 0.3"
+			},
+			"use24h": {
+				"index": 11,
+				"order": 111,
+				"text": "24-hour format",
+				"type": "bool",
+				"value": true
+			},
+			"vignette": {
+				"index": 25,
+				"max": 100,
+				"min": 0,
+				"order": 125,
+				"step": 1,
+				"text": "Vignette, %",
+				"type": "slider",
+				"value": 60
+			},
+			"widgetsize": {
+				"index": 17,
+				"max": 200,
+				"min": 50,
+				"order": 117,
+				"step": 5,
+				"text": "Date & progress size, %",
+				"type": "slider",
+				"value": 100
+			}
+		}
+	},
+	"preview": "preview.jpg",
+	"ratingsex": "none",
+	"ratingviolence": "none",
+	"tags": [
+		"Girls"
+	],
+	"title": "Katana Ink",
+	"type": "web",
+	"version": 0,
+	"visibility": "public"
+}
